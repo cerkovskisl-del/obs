@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS Web Studio Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0e14;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    .scene-layer {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .scene-layer.cut-mode {
+      transition: none;
+    }
+
+    .draggable-item {
+      touch-action: none;
+      user-select: none;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #111622;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #2b354b;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0b0e14] text-slate-100 select-none">
+  <!-- Top Studio Bar -->
+  <header class="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-[#121722] border-b border-slate-800/90">
+    <div class="flex items-center gap-2.5">
+      <div class="w-3 h-3 rounded-full bg-blue-500 shadow-[0_0_10px_#3b82f6]"></div>
+      <h1 class="text-sm sm:text-base font-bold tracking-tight">OBS Web Studio <span class="text-blue-400">Real</span></h1>
+      <span class="hidden md:inline-block text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+        Hotkeys: 1–9 Scenes • Space Transition
+      </span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono">
+      <button id="studioModeBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-sans font-semibold transition cursor-pointer">
+        Studio Mode: OFF
+      </button>
+      <button id="safeGridBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-sans font-semibold transition cursor-pointer">
+        Grid: OFF
+      </button>
+      <span id="obsWsBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]">
+        OBS WS: Disconnected
+      </span>
+      <span id="liveBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]">
+        Offline
+      </span>
+      <span id="recBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]">
+        Idle
+      </span>
+      <span id="sessionTimer" class="text-slate-300 font-semibold">00:00:00</span>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner -->
+  <div id="toastBanner" class="hidden fixed top-14 right-4 z-50 max-w-sm bg-[#182030] border border-blue-500/50 text-slate-100 px-3.5 py-2.5 rounded-xl shadow-2xl text-xs flex items-center justify-between gap-3">
+    <span id="toastMessage">Ready</span>
+    <button id="toastCloseBtn" class="text-slate-400 hover:text-white font-bold px-1 cursor-pointer">✕</button>
+  </div>
+
+  <!-- Main Stage Area -->
+  <main class="flex-1 p-3 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-3 max-w-[1600px] w-full mx-auto">
+    <!-- Preview / Program Canvas -->
+    <section id="canvasContainer" class="xl:col-span-9 flex flex-col gap-2">
+      <div id="monitorsRow" class="grid grid-cols-1 gap-3">
+        <!-- Program Monitor -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between px-1 text-xs">
+            <span class="font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+              Program Output
+            </span>
+            <span id="programSceneLabel" class="text-slate-400 font-medium">Scene: Starting Soon</span>
+          </div>
+
+          <div id="programStage" class="relative w-full aspect-video bg-[#090c12] rounded-xl border border-slate-800 overflow-hidden shadow-2xl">
+            <!-- Scene Layers -->
+            <div id="layer-starting" class="scene-layer active absolute inset-0 flex items-center justify-center bg-gradient-to-br from-indigo-950 via-[#0d1322] to-[#080a0f]">
+              <div class="text-center pointer-events-none">
+                <p class="text-2xl sm:text-5xl font-extrabold tracking-tight text-white/15 uppercase">Starting Soon</p>
+                <p class="text-xs sm:text-sm text-indigo-300/40 mt-1">Get your snacks and headphones ready</p>
+              </div>
+            </div>
+
+            <div id="layer-gameplay" class="scene-layer opacity-0 pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br from-emerald-950/70 via-[#0b151a] to-[#080a0f]">
+              <div class="text-center pointer-events-none">
+                <p class="text-2xl sm:text-5xl font-extrabold tracking-tight text-emerald-300/15 uppercase">Live Gameplay</p>
+                <p class="text-xs sm:text-sm text-emerald-300/40 mt-1">Real display capture or OBS WebSocket feed</p>
+              </div>
+            </div>
+
+            <div id="layer-chatting" class="scene-layer opacity-0 pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br from-purple-950/70 via-[#140e24] to-[#080a0f]">
+              <div class="text-center pointer-events-none">
+                <p class="text-2xl sm:text-5xl font-extrabold tracking-tight text-purple-300/15 uppercase">Just Chatting</p>
+                <p class="text-xs sm:text-sm text-purple-300/40 mt-1">Real camera & microphone input</p>
+              </div>
+            </div>
+
+            <!-- Real Screen Share Feed -->
+            <video id="screenVideo" autoplay playsinline muted class="hidden absolute inset-0 w-full h-full object-contain bg-black"></video>
+
+            <!-- Safe-Zone Action Grid -->
+            <div id="safeGridOverlay" class="hidden pointer-events-none absolute inset-0 border border-cyan-400/25">
+              <div class="w-full h-full grid grid-cols-3 grid-rows-3">
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+                <div class="border border-cyan-400/15"></div>
+              </div>
+              <div class="absolute inset-6 sm:inset-10 border border-dashed border-amber-400/35 rounded-lg flex items-start justify-end p-2">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-amber-300/60 bg-black/50 px-1.5 py-0.5 rounded">Title Safe 80%</span>
+              </div>
+            </div>
+
+            <!-- Stream Alert Popup -->
+            <div id="alertPopup" class="hidden pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-gradient-to-r from-purple-600/95 to-blue-600/95 border border-white/25 px-5 py-2.5 rounded-2xl shadow-2xl text-center">
+              <div id="alertTitle" class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white">NEW SUBSCRIBER!</div>
+              <div id="alertBody" class="text-[11px] sm:text-xs text-white/90 mt-0.5">Jordan subscribed for 3 months 🎉</div>
+            </div>
+
+            <!-- Draggable Webcam Source -->
+            <div id="webcamBox" class="draggable-item absolute top-4 right-4 w-36 sm:w-52 aspect-video rounded-xl overflow-hidden border-2 border-blue-500/70 bg-slate-900 shadow-xl cursor-grab active:cursor-grabbing z-20">
+              <video id="webcamVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+              <div id="webcamPlaceholder" class="w-full h-full flex flex-col items-center justify-center text-[11px] text-slate-400 bg-slate-900/95 px-2 text-center">
+                <span class="font-semibold text-slate-200">Webcam Off</span>
+                <span class="text-[10px] text-slate-500">Click "+ Webcam" in Sources</span>
+              </div>
+              <span class="absolute bottom-1 left-1.5 text-[10px] font-semibold bg-black/70 px-1.5 py-0.5 rounded text-slate-200">
+                Cam
+              </span>
+            </div>
+
+            <!-- Draggable Lower-Third Banner -->
+            <div id="bannerBox" class="draggable-item absolute bottom-4 left-4 max-w-[85%] sm:max-w-md rounded-xl bg-[#0d121c]/90 backdrop-blur-md border border-slate-700/80 border-l-4 border-l-blue-500 px-3.5 py-2.5 shadow-xl cursor-grab active:cursor-grabbing z-20">
+              <div id="bannerTitle" class="text-xs sm:text-sm font-bold text-white">Scene: Starting Soon</div>
+              <div id="bannerSub" class="text-[11px] sm:text-xs text-slate-300 mt-0.5">Drag overlays freely • Live Studio Session</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Studio Mode Preview Monitor (Hidden unless Studio Mode is ON) -->
+        <div id="previewMonitorWrapper" class="hidden flex-col gap-1.5">
+          <div class="flex items-center justify-between px-1 text-xs">
+            <span class="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              Preview (Staged)
+            </span>
+            <span id="previewSceneLabel" class="text-slate-400 font-medium">Staged: Starting Soon</span>
+          </div>
+          <div class="relative w-full aspect-video bg-[#090c12] rounded-xl border border-emerald-500/40 overflow-hidden flex items-center justify-center">
+            <div class="text-center p-4">
+              <div id="previewSceneTitle" class="text-lg sm:text-2xl font-extrabold text-emerald-300 uppercase">Starting Soon</div>
+              <p class="text-xs text-slate-400 mt-1">Click "Transition →" to push this scene to Program.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Scene & Preset Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121722] border border-slate-800/90 rounded-xl px-3 py-2 text-xs">
+      <!-- Quick Scene, OBS WebSocket & Preset Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121722] border border-slate-800/90 rounded-xl px-3 py-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2 text-slate-400">
+          <span class="font-semibold text-slate-200">OBS WebSocket:</span>
+          <input id="obsWsUrlInput" type="text" value="ws://127.0.0.1:4455" placeholder="ws://127.0.0.1:4455" class="w-40 px-2 py-1 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500" />
+          <input id="obsWsPassInput" type="password" placeholder="Password (optional)" class="w-36 px-2 py-1 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500" />
+          <button id="connectObsWsBtn" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition cursor-pointer">
+            Connect OBS
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 text-slate-400">
+          <button id="savePresetBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition cursor-pointer">
+            Save Preset
+          </button>
+          <button id="loadPresetBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium transition cursor-pointer">
+            Load Preset
+          </button>
+          <button id="resetPositionsBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-medium transition cursor-pointer">
+            Reset Overlays
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Live Chat / Event Log Dock -->
+    <aside class="xl:col-span-3 bg-[#121722] border border-slate-800/90 rounded-xl flex flex-col overflow-hidden min-h-[260px] max-h-[540px] xl:max-h-none">
+      <div class="px-3.5 py-2.5 bg-[#171e2c] border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Studio Log & Notes</span>
+        <span id="chatCountBadge" class="text-[11px] font-mono text-slate-400">0 entries</span>
+      </div>
+      <div id="chatMessages" class="flex-1 p-3 space-y-2 overflow-y-auto text-xs">
+        <div class="p-2 rounded-lg bg-[#182030] border border-slate-800 text-slate-400">
+          Real hardware capture & OBS WebSocket v5 client ready. No simulated viewers or fake chat messages.
+        </div>
+      </div>
+      <form id="chatForm" class="p-2.5 bg-[#171e2c] border-t border-slate-800 flex gap-1.5">
+        <input id="chatInput" type="text" placeholder="Add stream note..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition cursor-pointer">
+          Log
+        </button>
+      </form>
+    </aside>
+  </main>
+
+  <!-- Bottom OBS Docks -->
+  <section class="px-3 sm:px-4 pb-4 max-w-[1600px] w-full mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <!-- Scenes Dock -->
+    <div class="bg-[#121722] border border-slate-800/90 rounded-xl flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 bg-[#171e2c] border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Scenes</span>
+        <button id="addSceneBtn" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer">
+          + Scene
+        </button>
+      </div>
+      <div id="sceneList" class="p-2.5 space-y-1.5 flex-1"></div>
+    </div>
+
+    <!-- Sources Dock -->
+    <div class="bg-[#121722] border border-slate-800/90 rounded-xl flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 bg-[#171e2c] border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Sources</span>
+        <div class="flex flex-wrap gap-1">
+          <button id="toggleCamBtn" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer">
+            + Webcam
+          </button>
+          <button id="toggleScreenBtn" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer">
+            + Screen
+          </button>
+          <button id="attachMediaBtn" class="px-2 py-0.5 rounded bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 text-[11px] font-semibold cursor-pointer">
+            + Media File
+          </button>
+          <input id="mediaFileInput" type="file" accept="video/*,image/*,audio/*" class="hidden" />
+        </div>
+      </div>
+      <div class="p-2.5 space-y-2 flex-1 text-xs">
+        <div class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#182030] border border-slate-800">
+          <span>Lower-Third Banner</span>
+          <button id="toggleBannerBtn" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold cursor-pointer">
+            VISIBLE
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#182030] border border-slate-800">
+          <span>Webcam Overlay</span>
+          <button id="toggleCamVisBtn" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold cursor-pointer">
+            VISIBLE
+          </button>
+        </div>
+
+        <div id="attachedMediaRow" class="hidden items-center justify-between px-2.5 py-2 rounded-lg bg-[#182030] border border-blue-500/40">
+          <span id="attachedMediaName" class="truncate text-blue-200 font-medium">Media File</span>
+          <button id="clearMediaBtn" class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[11px] font-bold cursor-pointer">
+            REMOVE
+          </button>
+        </div>
+
+        <div class="flex gap-1.5 pt-0.5">
+          <input id="bannerTitleInput" type="text" placeholder="Banner title..." class="w-1/2 px-2 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+          <input id="bannerSubInput" type="text" placeholder="Banner subtitle..." class="w-1/2 px-2 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+        </div>
+        <button id="applyBannerBtn" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs transition cursor-pointer">
+          Update Banner Text
+        </button>
+      </div>
+    </div>
+
+    <!-- Audio Mixer Dock -->
+    <div class="bg-[#121722] border border-slate-800/90 rounded-xl flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 bg-[#171e2c] border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Audio Mixer</span>
+        <button id="enableMicBtn" class="px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold cursor-pointer">
+          Enable Mic Meter
+        </button>
+      </div>
+      <div class="p-2.5 space-y-2.5 flex-1 text-xs">
+        <!-- Desktop Audio -->
+        <div class="p-2.5 rounded-lg bg-[#182030] border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200">Desktop / Alert Audio</span>
+            <div class="flex items-center gap-2">
+              <span id="desktopVolLabel" class="font-mono text-slate-300">80%</span>
+              <button id="muteDesktopBtn" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer">
+                MUTE
+              </button>
+            </div>
+          </div>
+          <input id="desktopVolSlider" type="range" min="0" max="100" value="80" class="w-full accent-blue-500 cursor-pointer" />
+          <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
+            <div id="desktopMeterBar" class="h-full w-[60%] bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-100"></div>
+          </div>
+        </div>
+
+        <!-- Mic / Aux -->
+        <div class="p-2.5 rounded-lg bg-[#182030] border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200">Mic / Aux</span>
+            <div class="flex items-center gap-2">
+              <span id="micVolLabel" class="font-mono text-slate-300">90%</span>
+              <button id="muteMicBtn" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer">
+                MUTE
+              </button>
+            </div>
+          </div>
+          <input id="micVolSlider" type="range" min="0" max="100" value="90" class="w-full accent-blue-500 cursor-pointer" />
+          <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
+            <div id="micMeterBar" class="h-full w-[15%] bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls Dock -->
+    <div class="bg-[#121722] border border-slate-800/90 rounded-xl flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 bg-[#171e2c] border-b border-slate-800 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Controls</span>
+        <span class="text-[11px] text-slate-400 font-mono">REAL I/O</span>
+      </div>
+      <div class="p-2.5 space-y-2 flex-1 flex flex-col justify-between text-xs">
+        <div class="space-y-2">
+          <input id="whipEndpointInput" type="text" placeholder="WHIP Stream URL (https://...)" class="w-full px-2.5 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+
+          <button id="streamToggleBtn" class="w-full py-2 px-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/50 font-bold transition cursor-pointer">
+            Start Real Stream (WHIP / OBS)
+          </button>
+
+          <button id="recToggleBtn" class="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/50 font-bold transition cursor-pointer">
+            Start Recording (.webm)
+          </button>
+
+          <button id="transitionBtn" class="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition cursor-pointer">
+            Transition Scene →
+          </button>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <select id="transitionStyleSelect" class="px-2 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="fade">Style: Fade</option>
+              <option value="cut">Style: Cut</option>
+            </select>
+            <button id="triggerAlertBtn" class="px-2 py-1.5 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-xs font-semibold transition cursor-pointer">
+              Test Alert
+            </button>
+          </div>
+
+          <button id="soundboardBtn" class="w-full py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-semibold text-xs transition cursor-pointer">
+            ♪ Play Alert Chime
+          </button>
+        </div>
+
+        <div id="recordingDownloadBox" class="hidden p-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-center">
+          <a id="downloadRecLink" download="obs-web-studio-recording.webm" class="text-emerald-300 hover:underline font-semibold text-xs">
+            ⬇ Download Recording (.webm)
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Central application state
+    const state = {
+      scenes: [
+        { id: 'starting', name: 'Starting Soon', layerId: 'layer-starting' },
+        { id: 'gameplay', name: 'Live Gameplay', layerId: 'layer-gameplay' },
+        { id: 'chatting', name: 'Just Chatting', layerId: 'layer-chatting' }
+      ],
+      programSceneIdx: 0,
+      previewSceneIdx: 0,
+      studioMode: false,
+      transitionStyle: 'fade',
+      safeGrid: false,
+      isStreaming: false,
+      isRecording: false,
+      elapsedSeconds: 0,
+      obsConnected: false,
+      visibility: {
+        banner: true,
+        cam: true
+      },
+      audio: {
+        desktopVol: 80,
+        micVol: 90,
+        desktopMuted: false,
+        micMuted: false
+      }
+    };
+
+    // DOM references
+    const sceneListEl = document.getElementById('sceneList');
+    const programSceneLabel = document.getElementById('programSceneLabel');
+    const previewSceneLabel = document.getElementById('previewSceneLabel');
+    const previewSceneTitle = document.getElementById('previewSceneTitle');
+    const previewMonitorWrapper = document.getElementById('previewMonitorWrapper');
+    const monitorsRow = document.getElementById('monitorsRow');
+    const studioModeBtn = document.getElementById('studioModeBtn');
+    const safeGridBtn = document.getElementById('safeGridBtn');
+    const safeGridOverlay = document.getElementById('safeGridOverlay');
+    const transitionStyleSelect = document.getElementById('transitionStyleSelect');
+
+    const bannerBox = document.getElementById('bannerBox');
+    const bannerTitle = document.getElementById('bannerTitle');
+    const bannerSub = document.getElementById('bannerSub');
+    const bannerTitleInput = document.getElementById('bannerTitleInput');
+    const bannerSubInput = document.getElementById('bannerSubInput');
+    const applyBannerBtn = document.getElementById('applyBannerBtn');
+    const toggleBannerBtn = document.getElementById('toggleBannerBtn');
+
+    const webcamBox = document.getElementById('webcamBox');
+    const webcamVideo = document.getElementById('webcamVideo');
+    const webcamPlaceholder = document.getElementById('webcamPlaceholder');
+    const toggleCamBtn = document.getElementById('toggleCamBtn');
+    const toggleCamVisBtn = document.getElementById('toggleCamVisBtn');
+
+    const screenVideo = document.getElementById('screenVideo');
+    const toggleScreenBtn = document.getElementById('toggleScreenBtn');
+    const attachMediaBtn = document.getElementById('attachMediaBtn');
+    const mediaFileInput = document.getElementById('mediaFileInput');
+    const attachedMediaRow = document.getElementById('attachedMediaRow');
+    const attachedMediaName = document.getElementById('attachedMediaName');
+    const clearMediaBtn = document.getElementById('clearMediaBtn');
+
+    const obsWsBadge = document.getElementById('obsWsBadge');
+    const obsWsUrlInput = document.getElementById('obsWsUrlInput');
+    const obsWsPassInput = document.getElementById('obsWsPassInput');
+    const connectObsWsBtn = document.getElementById('connectObsWsBtn');
+
+    const whipEndpointInput = document.getElementById('whipEndpointInput');
+    const streamToggleBtn = document.getElementById('streamToggleBtn');
+    const recToggleBtn = document.getElementById('recToggleBtn');
+    const transitionBtn = document.getElementById('transitionBtn');
+    const liveBadge = document.getElementById('liveBadge');
+    const recBadge = document.getElementById('recBadge');
+    const sessionTimer = document.getElementById('sessionTimer');
+    const recordingDownloadBox = document.getElementById('recordingDownloadBox');
+    const downloadRecLink = document.getElementById('downloadRecLink');
+
+    const alertPopup = document.getElementById('alertPopup');
+    const alertTitle = document.getElementById('alertTitle');
+    const alertBody = document.getElementById('alertBody');
+    const triggerAlertBtn = document.getElementById('triggerAlertBtn');
+
+    const desktopVolSlider = document.getElementById('desktopVolSlider');
+    const micVolSlider = document.getElementById('micVolSlider');
+    const desktopVolLabel = document.getElementById('desktopVolLabel');
+    const micVolLabel = document.getElementById('micVolLabel');
+    const muteDesktopBtn = document.getElementById('muteDesktopBtn');
+    const muteMicBtn = document.getElementById('muteMicBtn');
+    const desktopMeterBar = document.getElementById('desktopMeterBar');
+    const micMeterBar = document.getElementById('micMeterBar');
+    const enableMicBtn = document.getElementById('enableMicBtn');
+
+    const toastBanner = document.getElementById('toastBanner');
+    const toastMessage = document.getElementById('toastMessage');
+    const toastCloseBtn = document.getElementById('toastCloseBtn');
+
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const chatCountBadge = document.getElementById('chatCountBadge');
+
+    let camStream = null;
+    let screenStream = null;
+    let micStream = null;
+    let attachedMediaUrl = null;
+    let attachedMediaType = null;
+    let attachedMediaEl = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let micAnalyser = null;
+    let micDataArray = null;
+    let obsSocket = null;
+    let whipPeerConnection = null;
+    let logCount = 0;
+
+    function addLogEntry(label, text, colorClass = 'text-blue-400') {
+      logCount += 1;
+      chatCountBadge.textContent = `${logCount} entries`;
+      const div = document.createElement('div');
+      div.className = 'p-2 rounded-lg bg-[#182030] border border-slate-800';
+      const u = document.createElement('span');
+      u.className = `font-bold ${colorClass}`;
+      u.textContent = `${label}: `;
+      const m = document.createElement('span');
+      m.className = 'text-slate-200';
+      m.textContent = text;
+      div.appendChild(u);
+      div.appendChild(m);
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function showToast(msg) {
+      toastMessage.textContent = msg;
+      toastBanner.classList.remove('hidden');
+      addLogEntry('System', msg, 'text-cyan-400');
+    }
+
+    toastCloseBtn.addEventListener('click', () => {
+      toastBanner.classList.add('hidden');
+    });
+
+    // Real OBS WebSocket v5 client (OpCode 0 Hello, OpCode 1 Identify, OpCode 6 Request)
+    async function sha256Base64(input) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(input);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const bytes = new Uint8Array(hashBuffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i += 1) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function sendObsRequest(requestType, requestData = {}) {
+      if (!obsSocket || obsSocket.readyState !== WebSocket.OPEN || !state.obsConnected) return;
+      const reqId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      obsSocket.send(JSON.stringify({
+        op: 6,
+        d: {
+          requestType,
+          requestId: reqId,
+          requestData
+        }
+      }));
+    }
+
+    function updateObsWsBadge() {
+      obsWsBadge.textContent = state.obsConnected ? 'OBS WS: Connected' : 'OBS WS: Disconnected';
+      obsWsBadge.className = state.obsConnected
+        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 font-sans font-bold uppercase tracking-wider text-[11px]'
+        : 'px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]';
+      connectObsWsBtn.textContent = state.obsConnected ? 'Disconnect OBS' : 'Connect OBS';
+    }
+
+    connectObsWsBtn.addEventListener('click', () => {
+      if (obsSocket && obsSocket.readyState === WebSocket.OPEN) {
+        obsSocket.close();
+        return;
+      }
+
+      const url = obsWsUrlInput.value.trim();
+      const password = obsWsPassInput.value;
+      if (!url) {
+        showToast('Enter a valid obs-websocket URL (e.g. ws://127.0.0.1:4455).');
+        return;
+      }
+
+      try {
+        obsSocket = new WebSocket(url);
+        obsSocket.onopen = () => {
+          showToast(`Socket opened to ${url}, waiting for OBS Hello...`);
+        };
+
+        obsSocket.onmessage = async (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.op === 0) {
+              const auth = msg.d && msg.d.authentication;
+              const identifyPayload = { rpcVersion: 1 };
+              if (auth && password) {
+                const secret = await sha256Base64(`${password}${auth.salt}`);
+                identifyPayload.authentication = await sha256Base64(`${secret}${auth.challenge}`);
+              }
+              obsSocket.send(JSON.stringify({ op: 1, d: identifyPayload }));
+            } else if (msg.op === 2) {
+              state.obsConnected = true;
+              updateObsWsBadge();
+              showToast('Authenticated with OBS Studio WebSocket v5!');
+              sendObsRequest('GetSceneList');
+            }
+          } catch (_) {}
+        };
+
+        obsSocket.onclose = () => {
+          state.obsConnected = false;
+          updateObsWsBadge();
+          showToast('Disconnected from OBS WebSocket.');
+        };
+
+        obsSocket.onerror = () => {
+          state.obsConnected = false;
+          updateObsWsBadge();
+          showToast('Could not connect to OBS WebSocket. Make sure OBS Studio WebSocket server is enabled.');
+        };
+      } catch (err) {
+        showToast(`WebSocket error: ${err.message}`);
+      }
+    });
+
+    // Render scenes list & sync Program/Preview layers
+    function renderScenes() {
+      sceneListEl.innerHTML = '';
+      state.scenes.forEach((scene, idx) => {
+        const isProgram = idx === state.programSceneIdx;
+        const isStaged = idx === state.previewSceneIdx;
+
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between px-3 py-2 rounded-xl border text-xs cursor-pointer transition ${
+          isProgram
+            ? 'bg-blue-600/20 border-blue-500 text-white font-semibold'
+            : isStaged && state.studioMode
+            ? 'bg-emerald-600/15 border-emerald-500/70 text-emerald-200'
+            : 'bg-[#182030] border-slate-700/70 text-slate-300 hover:bg-[#1f293d]'
+        }`;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = `${idx + 1}. ${scene.name}`;
+        nameSpan.title = 'Double-click to rename scene';
+        nameSpan.addEventListener('dblclick', (ev) => {
+          ev.stopPropagation();
+          const current = scene.name;
+          const next = `${current} ★`;
+          scene.name = next.length <= 24 ? next : current.slice(0, 12);
+          syncSceneVisuals();
+          showToast(`Renamed scene to "${scene.name}".`);
+        });
+
+        const tagGroup = document.createElement('div');
+        tagGroup.className = 'flex items-center gap-1';
+
+        if (isProgram) {
+          const liveTag = document.createElement('span');
+          liveTag.className = 'px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 text-[10px] font-bold uppercase';
+          liveTag.textContent = 'PGM';
+          tagGroup.appendChild(liveTag);
+        }
+
+        if (state.studioMode && isStaged) {
+          const prvTag = document.createElement('span');
+          prvTag.className = 'px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[10px] font-bold uppercase';
+          prvTag.textContent = 'PRV';
+          tagGroup.appendChild(prvTag);
+        }
+
+        row.appendChild(nameSpan);
+        row.appendChild(tagGroup);
+
+        row.addEventListener('click', () => {
+          if (state.studioMode) {
+            state.previewSceneIdx = idx;
+            if (state.obsConnected) {
+              sendObsRequest('SetCurrentPreviewScene', { sceneName: scene.name });
+            }
+          } else {
+            state.programSceneIdx = idx;
+            state.previewSceneIdx = idx;
+            if (state.obsConnected) {
+              sendObsRequest('SetCurrentProgramScene', { sceneName: scene.name });
+            }
+          }
+          syncSceneVisuals();
+        });
+
+        sceneListEl.appendChild(row);
+      });
+    }
+
+    function syncSceneVisuals() {
+      const programScene = state.scenes[state.programSceneIdx];
+      const previewScene = state.scenes[state.previewSceneIdx];
+
+      document.querySelectorAll('.scene-layer').forEach((layer) => {
+        layer.classList.toggle('cut-mode', state.transitionStyle === 'cut');
+        const matches = programScene && layer.id === programScene.layerId;
+        layer.classList.toggle('opacity-100', matches);
+        layer.classList.toggle('opacity-0', !matches);
+        layer.classList.toggle('pointer-events-none', !matches);
+      });
+
+      programSceneLabel.textContent = `Scene: ${programScene ? programScene.name : 'None'}`;
+      previewSceneLabel.textContent = `Staged: ${previewScene ? previewScene.name : 'None'}`;
+      previewSceneTitle.textContent = previewScene ? previewScene.name : 'None';
+
+      if (!bannerTitleInput.value.trim()) {
+        bannerTitle.textContent = `Scene: ${programScene ? programScene.name : 'Studio'}`;
+      }
+
+      renderScenes();
+    }
+
+    // Add new custom scene
+    document.getElementById('addSceneBtn').addEventListener('click', () => {
+      const n = state.scenes.length + 1;
+      const customId = `custom-${Date.now()}`;
+      const layerId = `layer-${customId}`;
+
+      const layerEl = document.createElement('div');
+      layerEl.id = layerId;
+      layerEl.className = 'scene-layer opacity-0 pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-br from-cyan-950/70 via-[#0d1524] to-[#080a0f]';
+      layerEl.innerHTML = `
+        <div class="text-center pointer-events-none">
+          <p class="text-2xl sm:text-5xl font-extrabold tracking-tight text-cyan-300/15 uppercase">Scene ${n}</p>
+          <p class="text-xs sm:text-sm text-cyan-300/40 mt-1">Custom Studio Scene</p>
+        </div>
+      `;
+      document.getElementById('programStage').prepend(layerEl);
+
+      state.scenes.push({
+        id: customId,
+        name: `Scene ${n}`,
+        layerId
+      });
+
+      if (state.obsConnected) {
+        sendObsRequest('CreateScene', { sceneName: `Scene ${n}` });
+      }
+
+      state.previewSceneIdx = state.scenes.length - 1;
+      if (!state.studioMode) {
+        state.programSceneIdx = state.previewSceneIdx;
+      }
+      syncSceneVisuals();
+      showToast(`Added "Scene ${n}".`);
+    });
+
+    // Studio Mode toggle
+    studioModeBtn.addEventListener('click', () => {
+      state.studioMode = !state.studioMode;
+      studioModeBtn.textContent = `Studio Mode: ${state.studioMode ? 'ON' : 'OFF'}`;
+      studioModeBtn.classList.toggle('bg-emerald-600/25', state.studioMode);
+      studioModeBtn.classList.toggle('border-emerald-500/60', state.studioMode);
+      studioModeBtn.classList.toggle('text-emerald-200', state.studioMode);
+
+      if (state.obsConnected) {
+        sendObsRequest('SetStudioModeEnabled', { studioModeEnabled: state.studioMode });
+      }
+
+      previewMonitorWrapper.classList.toggle('hidden', !state.studioMode);
+      previewMonitorWrapper.classList.toggle('flex', state.studioMode);
+      monitorsRow.classList.toggle('md:grid-cols-2', state.studioMode);
+      renderScenes();
+    });
+
+    // Safe-Zone Grid toggle
+    safeGridBtn.addEventListener('click', () => {
+      state.safeGrid = !state.safeGrid;
+      safeGridOverlay.classList.toggle('hidden', !state.safeGrid);
+      safeGridBtn.textContent = `Grid: ${state.safeGrid ? 'ON' : 'OFF'}`;
+      safeGridBtn.classList.toggle('text-cyan-300', state.safeGrid);
+      safeGridBtn.classList.toggle('border-cyan-500/60', state.safeGrid);
+    });
+
+    // Transition style selector
+    transitionStyleSelect.addEventListener('change', (e) => {
+      state.transitionStyle = e.target.value;
+      if (state.obsConnected) {
+        sendObsRequest('SetCurrentSceneTransition', {
+          transitionName: state.transitionStyle === 'cut' ? 'Cut' : 'Fade'
+        });
+      }
+      syncSceneVisuals();
+      showToast(`Transition style set to ${state.transitionStyle.toUpperCase()}.`);
+    });
+
+    // Transition action
+    function runTransition() {
+      if (state.studioMode) {
+        state.programSceneIdx = state.previewSceneIdx;
+      } else {
+        state.programSceneIdx = (state.programSceneIdx + 1) % state.scenes.length;
+        state.previewSceneIdx = state.programSceneIdx;
+      }
+      if (state.obsConnected) {
+        sendObsRequest('TriggerStudioModeTransition');
+        sendObsRequest('SetCurrentProgramScene', { sceneName: state.scenes[state.programSceneIdx].name });
+      }
+      syncSceneVisuals();
+    }
+
+    transitionBtn.addEventListener('click', runTransition);
+
+    // Banner updates & visibility
+    applyBannerBtn.addEventListener('click', () => {
+      const titleVal = bannerTitleInput.value.trim();
+      const subVal = bannerSubInput.value.trim();
+      if (titleVal) bannerTitle.textContent = titleVal;
+      if (subVal) bannerSub.textContent = subVal;
+      showToast('Lower-third banner updated.');
+    });
+
+    toggleBannerBtn.addEventListener('click', () => {
+      state.visibility.banner = !state.visibility.banner;
+      bannerBox.classList.toggle('hidden', !state.visibility.banner);
+      toggleBannerBtn.textContent = state.visibility.banner ? 'VISIBLE' : 'HIDDEN';
+    });
+
+    toggleCamVisBtn.addEventListener('click', () => {
+      state.visibility.cam = !state.visibility.cam;
+      webcamBox.classList.toggle('hidden', !state.visibility.cam);
+      toggleCamVisBtn.textContent = state.visibility.cam ? 'VISIBLE' : 'HIDDEN';
+    });
+
+    // Real webcam capture via getUserMedia
+    toggleCamBtn.addEventListener('click', async () => {
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+        webcamVideo.srcObject = null;
+        webcamPlaceholder.classList.remove('hidden');
+        toggleCamBtn.textContent = '+ Webcam';
+        showToast('Webcam stopped.');
+        return;
+      }
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('getUserMedia is not supported in this browser context.');
+          return;
+        }
+        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        webcamVideo.srcObject = camStream;
+        webcamPlaceholder.classList.add('hidden');
+        toggleCamBtn.textContent = 'Stop Cam';
+        showToast('Real webcam feed active.');
+      } catch (err) {
+        showToast(`Webcam error: ${err.message || 'Permission denied or no camera found'}`);
+      }
+    });
+
+    // Real screen/window capture via getDisplayMedia (no simulated fallback)
+    toggleScreenBtn.addEventListener('click', async () => {
+      if (screenStream) {
+        screenStream.getTracks().forEach((t) => t.stop());
+        screenStream = null;
+        screenVideo.srcObject = null;
+        screenVideo.classList.add('hidden');
+        toggleScreenBtn.textContent = '+ Screen';
+        showToast('Screen capture stopped.');
+        return;
+      }
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showToast('getDisplayMedia is not available in this browser or iframe permissions policy.');
+          return;
+        }
+
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        screenVideo.srcObject = screenStream;
+        screenVideo.classList.remove('hidden');
+        toggleScreenBtn.textContent = 'Stop Screen';
+        screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+          screenStream = null;
+          screenVideo.srcObject = null;
+          screenVideo.classList.add('hidden');
+          toggleScreenBtn.textContent = '+ Screen';
+          showToast('Screen share ended.');
+        });
+        showToast('Real screen capture active.');
+      } catch (err) {
+        showToast(`Screen capture failed: ${err.message || 'Blocked by browser or permissions policy'}`);
+      }
+    });
+
+    // Attach real local video / image / audio file as a source
+    function clearAttachedMedia() {
+      if (attachedMediaEl && attachedMediaEl.parentElement) {
+        attachedMediaEl.parentElement.removeChild(attachedMediaEl);
+      }
+      attachedMediaEl = null;
+      attachedMediaType = null;
+      if (attachedMediaUrl) {
+        URL.revokeObjectURL(attachedMediaUrl);
+        attachedMediaUrl = null;
+      }
+      attachedMediaRow.classList.add('hidden');
+      attachedMediaRow.classList.remove('flex');
+      attachedMediaName.textContent = 'Media File';
+      mediaFileInput.value = '';
+    }
+
+    attachMediaBtn.addEventListener('click', () => {
+      mediaFileInput.click();
+    });
+
+    clearMediaBtn.addEventListener('click', () => {
+      clearAttachedMedia();
+      showToast('Attached media file removed.');
+    });
+
+    mediaFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      clearAttachedMedia();
+
+      attachedMediaUrl = URL.createObjectURL(file);
+      const stage = document.getElementById('programStage');
+
+      if (file.type.startsWith('video/')) {
+        const vid = document.createElement('video');
+        vid.src = attachedMediaUrl;
+        vid.autoplay = true;
+        vid.loop = true;
+        vid.controls = false;
+        vid.muted = state.audio.desktopMuted;
+        vid.volume = Math.min(1, Math.max(0, state.audio.desktopVol / 100));
+        vid.className = 'absolute inset-0 w-full h-full object-contain bg-black z-10';
+        stage.insertBefore(vid, safeGridOverlay);
+        attachedMediaEl = vid;
+        attachedMediaType = 'video';
+      } else if (file.type.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = attachedMediaUrl;
+        img.alt = file.name;
+        img.className = 'absolute inset-0 w-full h-full object-contain bg-black z-10';
+        stage.insertBefore(img, safeGridOverlay);
+        attachedMediaEl = img;
+        attachedMediaType = 'image';
+      } else if (file.type.startsWith('audio/')) {
+        const aud = document.createElement('audio');
+        aud.src = attachedMediaUrl;
+        aud.autoplay = true;
+        aud.loop = true;
+        aud.muted = state.audio.desktopMuted;
+        aud.volume = Math.min(1, Math.max(0, state.audio.desktopVol / 100));
+        stage.appendChild(aud);
+        attachedMediaEl = aud;
+        attachedMediaType = 'audio';
+      }
+
+      if (attachedMediaEl) {
+        attachedMediaName.textContent = file.name;
+        attachedMediaRow.classList.remove('hidden');
+        attachedMediaRow.classList.add('flex');
+        showToast(`Attached "${file.name}" to stage.`);
+      } else {
+        showToast('Unsupported file format.');
+      }
+    });
+
+    // Draggable overlay elements inside programStage
+    function makeDraggable(el) {
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let origLeft = 0;
+      let origTop = 0;
+
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.tagName === 'BUTTON') return;
+        dragging = true;
+        el.setPointerCapture(e.pointerId);
+        const rect = el.getBoundingClientRect();
+        const stageRect = el.parentElement.getBoundingClientRect();
+        origLeft = rect.left - stageRect.left;
+        origTop = rect.top - stageRect.top;
+        startX = e.clientX;
+        startY = e.clientY;
+        el.style.left = `${origLeft}px`;
+        el.style.top = `${origTop}px`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      });
+
+      el.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const stageRect = el.parentElement.getBoundingClientRect();
+        const maxLeft = Math.max(0, stageRect.width - el.offsetWidth);
+        const maxTop = Math.max(0, stageRect.height - el.offsetHeight);
+        const nextLeft = Math.min(maxLeft, Math.max(0, origLeft + (e.clientX - startX)));
+        const nextTop = Math.min(maxTop, Math.max(0, origTop + (e.clientY - startY)));
+        el.style.left = `${nextLeft}px`;
+        el.style.top = `${nextTop}px`;
+      });
+
+      const stopDrag = () => {
+        dragging = false;
+      };
+      el.addEventListener('pointerup', stopDrag);
+      el.addEventListener('pointercancel', stopDrag);
+    }
+
+    makeDraggable(webcamBox);
+    makeDraggable(bannerBox);
+
+    document.getElementById('resetPositionsBtn').addEventListener('click', () => {
+      webcamBox.style.left = 'auto';
+      webcamBox.style.top = '1rem';
+      webcamBox.style.right = '1rem';
+      webcamBox.style.bottom = 'auto';
+
+      bannerBox.style.left = '1rem';
+      bannerBox.style.top = 'auto';
+      bannerBox.style.right = 'auto';
+      bannerBox.style.bottom = '1rem';
+      showToast('Overlay positions reset.');
+    });
+
+    // Stream Alert Popups + WebAudio Chime
+    const sampleAlerts = [
+      { title: 'NEW SUBSCRIBER!', body: 'Real-time alert triggered on Program layer' },
+      { title: 'STREAM RAID!', body: 'Incoming raid notification banner' },
+      { title: 'NEW FOLLOWER!', body: 'New follower alert on Program layer' }
+    ];
+    let alertIdx = 0;
+    let alertTimeout = null;
+
+    function playAlertChime() {
+      if (state.audio.desktopMuted) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const gainVal = Math.max(0.01, (state.audio.desktopVol / 100) * 0.14);
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.08);
+          gain.gain.setValueAtTime(gainVal, ctx.currentTime + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.08 + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.08);
+          osc.stop(ctx.currentTime + i * 0.08 + 0.26);
+        });
+      } catch (_) {}
+    }
+
+    function triggerStreamAlert() {
+      const item = sampleAlerts[alertIdx % sampleAlerts.length];
+      alertIdx += 1;
+      alertTitle.textContent = item.title;
+      alertBody.textContent = item.body;
+      alertPopup.classList.remove('hidden');
+      playAlertChime();
+      clearTimeout(alertTimeout);
+      alertTimeout = setTimeout(() => {
+        alertPopup.classList.add('hidden');
+      }, 3200);
+    }
+
+    triggerAlertBtn.addEventListener('click', triggerStreamAlert);
+    document.getElementById('soundboardBtn').addEventListener('click', playAlertChime);
+
+    // Real microphone metering via Web Audio API AnalyserNode
+    desktopVolSlider.addEventListener('input', () => {
+      state.audio.desktopVol = Number(desktopVolSlider.value);
+      desktopVolLabel.textContent = `${state.audio.desktopVol}%`;
+      updateAudioMeters();
+    });
+
+    micVolSlider.addEventListener('input', () => {
+      state.audio.micVol = Number(micVolSlider.value);
+      micVolLabel.textContent = `${state.audio.micVol}%`;
+      updateAudioMeters();
+    });
+
+    muteDesktopBtn.addEventListener('click', () => {
+      state.audio.desktopMuted = !state.audio.desktopMuted;
+      muteDesktopBtn.textContent = state.audio.desktopMuted ? 'UNMUTE' : 'MUTE';
+      muteDesktopBtn.classList.toggle('text-rose-400', state.audio.desktopMuted);
+      updateAudioMeters();
+    });
+
+    muteMicBtn.addEventListener('click', () => {
+      state.audio.micMuted = !state.audio.micMuted;
+      muteMicBtn.textContent = state.audio.micMuted ? 'UNMUTE' : 'MUTE';
+      muteMicBtn.classList.toggle('text-rose-400', state.audio.micMuted);
+      if (micStream) {
+        micStream.getAudioTracks().forEach((t) => {
+          t.enabled = !state.audio.micMuted;
+        });
+      }
+      updateAudioMeters();
+    });
+
+    function updateAudioMeters() {
+      const dLevel = state.audio.desktopMuted ? 0 : Math.round(state.audio.desktopVol * 0.5);
+      desktopMeterBar.style.width = `${dLevel}%`;
+
+      if (micAnalyser && micDataArray && !state.audio.micMuted) {
+        micAnalyser.getByteFrequencyData(micDataArray);
+        const avg = micDataArray.reduce((a, b) => a + b, 0) / micDataArray.length;
+        const scaled = Math.min(100, Math.round((avg / 140) * state.audio.micVol));
+        micMeterBar.style.width = `${scaled}%`;
+      } else {
+        micMeterBar.style.width = '0%';
+      }
+    }
+
+    enableMicBtn.addEventListener('click', async () => {
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+        micAnalyser = null;
+        micDataArray = null;
+        enableMicBtn.textContent = 'Enable Mic Meter';
+        updateAudioMeters();
+        showToast('Microphone input stopped.');
+        return;
+      }
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Microphone API unavailable in this browser.');
+          return;
+        }
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaStreamSource(micStream);
+        micAnalyser = audioCtx.createAnalyser();
+        micAnalyser.fftSize = 128;
+        source.connect(micAnalyser);
+        micDataArray = new Uint8Array(micAnalyser.frequencyBinCount);
+        enableMicBtn.textContent = 'Stop Mic';
+        showToast('Real microphone input active.');
+      } catch (err) {
+        showToast(`Microphone error: ${err.message || 'Permission denied'}`);
+      }
+    });
+
+    setInterval(updateAudioMeters, 100);
+
+    // Real WHIP WebRTC broadcast + OBS WebSocket stream control
+    function syncBroadcastBadges() {
+      liveBadge.textContent = state.isStreaming ? 'Live' : 'Offline';
+      liveBadge.className = state.isStreaming
+        ? 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/50 font-sans font-bold uppercase tracking-wider text-[11px]'
+        : 'px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]';
+
+      recBadge.textContent = state.isRecording ? 'REC' : 'Idle';
+      recBadge.className = state.isRecording
+        ? 'px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/50 font-sans font-bold uppercase tracking-wider text-[11px]'
+        : 'px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 font-sans font-bold uppercase tracking-wider text-[11px]';
+
+      streamToggleBtn.textContent = state.isStreaming ? 'Stop Stream' : 'Start Real Stream (WHIP / OBS)';
+      recToggleBtn.textContent = state.isRecording ? 'Stop Recording' : 'Start Recording (.webm)';
+    }
+
+    function buildCompositeCanvasStream() {
+      const recCanvas = document.createElement('canvas');
+      recCanvas.width = 1280;
+      recCanvas.height = 720;
+      const rctx = recCanvas.getContext('2d');
+      let active = true;
+
+      function drawFrame() {
+        if (!active) return;
+        rctx.fillStyle = '#090c12';
+        rctx.fillRect(0, 0, recCanvas.width, recCanvas.height);
+
+        if (screenStream && screenVideo.readyState >= 2) {
+          rctx.drawImage(screenVideo, 0, 0, recCanvas.width, recCanvas.height);
+        } else if (attachedMediaEl && attachedMediaType === 'video' && attachedMediaEl.readyState >= 2) {
+          rctx.drawImage(attachedMediaEl, 0, 0, recCanvas.width, recCanvas.height);
+        } else if (attachedMediaEl && attachedMediaType === 'image' && attachedMediaEl.complete) {
+          rctx.drawImage(attachedMediaEl, 0, 0, recCanvas.width, recCanvas.height);
+        } else {
+          rctx.fillStyle = 'rgba(255,255,255,0.14)';
+          rctx.font = 'bold 54px Inter, sans-serif';
+          rctx.textAlign = 'center';
+          rctx.fillText(state.scenes[state.programSceneIdx].name.toUpperCase(), recCanvas.width / 2, recCanvas.height / 2);
+          rctx.textAlign = 'left';
+        }
+
+        if (state.visibility.cam && camStream && webcamVideo.readyState >= 2) {
+          rctx.drawImage(webcamVideo, recCanvas.width - 336, 24, 312, 176);
+        }
+
+        if (state.visibility.banner) {
+          rctx.fillStyle = 'rgba(13, 18, 28, 0.9)';
+          rctx.fillRect(28, recCanvas.height - 112, 540, 84);
+          rctx.fillStyle = '#3b82f6';
+          rctx.fillRect(28, recCanvas.height - 112, 6, 84);
+          rctx.fillStyle = '#ffffff';
+          rctx.font = 'bold 20px Inter, sans-serif';
+          rctx.fillText(bannerTitle.textContent, 48, recCanvas.height - 76);
+          rctx.fillStyle = '#94a3b8';
+          rctx.font = '15px Inter, sans-serif';
+          rctx.fillText(bannerSub.textContent, 48, recCanvas.height - 46);
+        }
+
+        if (!alertPopup.classList.contains('hidden')) {
+          rctx.fillStyle = 'rgba(124, 58, 237, 0.92)';
+          rctx.fillRect(recCanvas.width / 2 - 220, 24, 440, 62);
+          rctx.fillStyle = '#ffffff';
+          rctx.font = 'bold 16px Inter, sans-serif';
+          rctx.textAlign = 'center';
+          rctx.fillText(alertTitle.textContent, recCanvas.width / 2, 50);
+          rctx.font = '13px Inter, sans-serif';
+          rctx.fillText(alertBody.textContent, recCanvas.width / 2, 72);
+          rctx.textAlign = 'left';
+        }
+
+        requestAnimationFrame(drawFrame);
+      }
+
+      drawFrame();
+      const stream = recCanvas.captureStream ? recCanvas.captureStream(30) : new MediaStream();
+      if (micStream && !state.audio.micMuted) {
+        micStream.getAudioTracks().forEach((track) => stream.addTrack(track));
+      }
+      return { stream, stop: () => { active = false; } };
+    }
+
+    async function startRealStream() {
+      const whipUrl = whipEndpointInput.value.trim();
+
+      if (whipUrl) {
+        try {
+          const { stream, stop } = buildCompositeCanvasStream();
+          const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+          stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+
+          const res = await fetch(whipUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/sdp' },
+            body: offer.sdp
+          });
+
+          if (!res.ok) {
+            stop();
+            pc.close();
+            showToast(`WHIP server returned ${res.status}. Stream not started.`);
+            return;
+          }
+
+          const answerSdp = await res.text();
+          await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+          whipPeerConnection = { pc, stop };
+          state.isStreaming = true;
+          syncBroadcastBadges();
+          showToast('Live WebRTC WHIP stream connected!');
+          return;
+        } catch (err) {
+          showToast(`WHIP stream error: ${err.message}`);
+          return;
+        }
+      }
+
+      if (state.obsConnected) {
+        sendObsRequest('StartStream');
+        state.isStreaming = true;
+        syncBroadcastBadges();
+        showToast('Sent StartStream to connected OBS Studio.');
+        return;
+      }
+
+      showToast('Enter a WHIP endpoint URL or connect to OBS WebSocket first to start a real stream.');
+    }
+
+    function stopRealStream() {
+      if (whipPeerConnection) {
+        whipPeerConnection.stop();
+        whipPeerConnection.pc.close();
+        whipPeerConnection = null;
+      }
+      if (state.obsConnected) {
+        sendObsRequest('StopStream');
+      }
+      state.isStreaming = false;
+      syncBroadcastBadges();
+      showToast('Stream stopped.');
+    }
+
+    streamToggleBtn.addEventListener('click', () => {
+      if (state.isStreaming) {
+        stopRealStream();
+      } else {
+        startRealStream();
+      }
+    });
+
+    // Real MediaRecorder .webm recording
+    function startBrowserRecording() {
+      try {
+        if (typeof MediaRecorder === 'undefined') {
+          showToast('MediaRecorder is not supported in this browser.');
+          return;
+        }
+        const { stream, stop } = buildCompositeCanvasStream();
+        if (!stream.getTracks().length) {
+          stop();
+          showToast('No capture stream available to record.');
+          return;
+        }
+
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stop();
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          downloadRecLink.href = url;
+          recordingDownloadBox.classList.remove('hidden');
+          showToast('Real .webm recording file ready to download.');
+        };
+        mediaRecorder.start();
+        state.isRecording = true;
+        syncBroadcastBadges();
+        showToast('Recording .webm file...');
+      } catch (err) {
+        showToast(`Recording error: ${err.message || 'Unsupported media format'}`);
+      }
+    }
+
+    function stopBrowserRecording() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      state.isRecording = false;
+      syncBroadcastBadges();
+    }
+
+    recToggleBtn.addEventListener('click', () => {
+      if (state.isRecording) {
+        stopBrowserRecording();
+      } else {
+        startBrowserRecording();
+      }
+    });
+
+    // Real elapsed session timer (no fake bitrate or viewer simulation)
+    setInterval(() => {
+      if (state.isStreaming || state.isRecording) {
+        state.elapsedSeconds += 1;
+        const h = String(Math.floor(state.elapsedSeconds / 3600)).padStart(2, '0');
+        const m = String(Math.floor((state.elapsedSeconds % 3600) / 60)).padStart(2, '0');
+        const s = String(state.elapsedSeconds % 60).padStart(2, '0');
+        sessionTimer.textContent = `${h}:${m}:${s}`;
+      }
+    }, 1000);
+
+    // Stream notes log (no fake bot messages)
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = chatInput.value.trim();
+      if (!val) return;
+      addLogEntry('Note', val, 'text-amber-400');
+      chatInput.value = '';
+    });
+
+    // Save / Load JSON preset in localStorage
+    const PRESET_KEY = 'obs_web_studio_real_preset_v1';
+    document.getElementById('savePresetBtn').addEventListener('click', () => {
+      const payload = {
+        bannerTitle: bannerTitle.textContent,
+        bannerSub: bannerSub.textContent,
+        transitionStyle: state.transitionStyle,
+        obsWsUrl: obsWsUrlInput.value,
+        whipUrl: whipEndpointInput.value,
+        audio: state.audio,
+        visibility: state.visibility
+      };
+      try {
+        localStorage.setItem(PRESET_KEY, JSON.stringify(payload));
+        showToast('Preset saved locally.');
+      } catch (_) {
+        showToast('Unable to save preset in this storage context.');
+      }
+    });
+
+    document.getElementById('loadPresetBtn').addEventListener('click', () => {
+      try {
+        const raw = localStorage.getItem(PRESET_KEY);
+        if (!raw) {
+          showToast('No saved preset found yet.');
+          return;
+        }
+        const p = JSON.parse(raw);
+        if (p.bannerTitle) bannerTitle.textContent = p.bannerTitle;
+        if (p.bannerSub) bannerSub.textContent = p.bannerSub;
+        if (typeof p.obsWsUrl === 'string') obsWsUrlInput.value = p.obsWsUrl;
+        if (typeof p.whipUrl === 'string') whipEndpointInput.value = p.whipUrl;
+        if (p.transitionStyle) {
+          state.transitionStyle = p.transitionStyle;
+          transitionStyleSelect.value = p.transitionStyle;
+        }
+        if (p.audio) {
+          state.audio = { ...state.audio, ...p.audio };
+          desktopVolSlider.value = state.audio.desktopVol;
+          micVolSlider.value = state.audio.micVol;
+          desktopVolLabel.textContent = `${state.audio.desktopVol}%`;
+          micVolLabel.textContent = `${state.audio.micVol}%`;
+        }
+        syncSceneVisuals();
+        showToast('Preset loaded!');
+      } catch (_) {
+        showToast('Could not load saved preset.');
+      }
+    });
+
+    // Keyboard shortcuts (1-9 scenes, Space transition)
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        runTransition();
+      } else if (/^[1-9]$/.test(e.key)) {
+        const targetIdx = Number(e.key) - 1;
+        if (targetIdx < state.scenes.length) {
+          if (state.studioMode) {
+            state.previewSceneIdx = targetIdx;
+          } else {
+            state.programSceneIdx = targetIdx;
+            state.previewSceneIdx = targetIdx;
+          }
+          syncSceneVisuals();
+        }
+      }
+    });
+
+    // Initial render
+    syncSceneVisuals();
+    updateObsWsBadge();
+    updateAudioMeters();
+  </script>
+</body>
+</html>
